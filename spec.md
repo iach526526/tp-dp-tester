@@ -83,6 +83,14 @@
   - `4 GPUs`: `DP=1 TP=4`, `DP=2 TP=2`, `DP=4 TP=1`
   - `8 GPUs`: `DP=1 TP=8`, `DP=2 TP=4`, `DP=4 TP=2`, `DP=8 TP=1`
 
+## Execution Strategy
+- Generate one independent Slurm job for each candidate.
+- Execute candidates sequentially.
+- Submit the next candidate only after the current job reaches a terminal state and its result files are collected.
+- Do not submit all candidate jobs in advance.
+- Continue to the next candidate after a candidate failure unless the user cancels the run.
+- Keep each candidate's job ID, script, logs, and raw benchmark result separate.
+
 ## Test Flow
 - Read user options from the TUI.
 - Ask for output directory, defaulting to the current directory.
@@ -96,10 +104,12 @@
     - Prepare environment variables.
     - Start `vllm serve`.
     - Poll health or model endpoint until ready.
-    - Run benchmark workload.
+    - Run `vllm bench serve` with the shared benchmark configuration.
     - Capture metrics.
     - Stop vLLM cleanly.
-  - Load candidate result files after job completion.
+  - Wait for the job to reach a terminal state.
+  - Load candidate result files.
+  - Submit the next candidate.
 - Rank candidates by selected primary metric.
 - Save raw logs and summarized results.
 - Show the benchmark result table in the TUI.
@@ -157,9 +167,3 @@
 - Stop the active vLLM process when a run is interrupted.
 - Preserve partial results.
 - Show actionable error messages in the TUI.
-
-## Open Questions
-- Which benchmark workload should be used first: built-in simple HTTP requests, `vllm bench`, or an external benchmark tool?
-- What is the primary ranking metric: tokens per second, latency, cost of failures, or a weighted score?
-- Should each GPU group size use all available GPUs, or should tests run on isolated subsets such as only 2 GPUs on an 8-GPU node?
-- Should the tool support multi-node DP in the first version?
