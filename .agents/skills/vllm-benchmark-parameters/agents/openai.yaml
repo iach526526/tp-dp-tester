@@ -1,0 +1,4 @@
+interface:
+  display_name: "vLLM Benchmark Parameters"
+  short_description: "Build and validate vLLM benchmark options"
+  default_prompt: "Use $vllm-benchmark-parameters to add or modify benchmark parameters safely."

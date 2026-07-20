@@ -7,6 +7,13 @@ A TypeScript TUI tool for testing vLLM `data_parallel_size` and `tensor_parallel
 - Compare throughput, latency, startup behavior, and failures.
 - Help identify the best vLLM serving layout for the current GPU allocation.
 
+## Planned Flow
+- Open the TypeScript TUI.
+- Select model, GPU groups, Slurm resources, and benchmark settings.
+- Choose an output directory, defaulting to the current directory.
+- Submit generated Slurm jobs from the TUI.
+- View the benchmark result table directly in the TUI.
+
 ## Current Status
 - Planning stage.
 - See `spec.md` for the working product spec.

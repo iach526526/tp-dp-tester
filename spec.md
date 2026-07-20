@@ -2,7 +2,7 @@
 
 ## Goal
 - Build a TypeScript TUI tool to benchmark vLLM `data_parallel_size` and `tensor_parallel_size` combinations.
-- Help users find the best DP/TP layout for the current GPU allocation.
+- Help users find the best DP/TP layout for the selected Slurm GPU allocation.
 - Keep runs repeatable, comparable, and easy to inspect.
 
 ## Target Users
@@ -11,15 +11,17 @@
 
 ## Initial Scope
 - Generate DP/TP test combinations from user-selected GPU counts.
-- Start vLLM with each candidate configuration.
+- Generate Slurm job scripts from a default template.
+- Submit benchmark jobs from the TUI.
+- Start vLLM with each candidate configuration inside the submitted job.
 - Wait until the server is ready.
 - Run a benchmark request workload.
-- Collect results into a readable summary.
-- Show progress and results in a TUI.
+- Collect results into raw files and a readable summary.
+- Show benchmark results in the TUI after the run completes.
 
 ## Out of Scope
 - Fine-tuning or training workloads.
-- Full cluster scheduler management beyond launching test commands.
+- Advanced cluster scheduler management beyond job submission and polling.
 - Automatic model selection.
 - Long-running production serving.
 
@@ -27,7 +29,8 @@
 - Language: TypeScript.
 - Interface: TUI.
 - Target server: vLLM OpenAI-compatible API server.
-- Expected environment: local GPU host or Slurm job shell.
+- Expected environment: Slurm cluster login node or submit host.
+- Job execution: Slurm submitted job.
 - Reference launch script: `ref.sh`.
 
 ## User Inputs
@@ -35,11 +38,42 @@
 - Total GPUs available.
 - GPU group sizes to test, initially: `2`, `4`, `8`.
 - Candidate DP/TP rules.
+- Slurm account.
+- Slurm partition.
+- Node count.
+- CPU count.
+- Memory.
+- Time limit.
 - vLLM port.
 - Benchmark prompt set.
 - Benchmark duration or request count.
 - Concurrency levels.
-- Output directory.
+- Output directory, default: current working directory.
+
+## Default Slurm Template
+- The tool ships with a default Slurm template based on `ref.sh`.
+- Users can start a benchmark by selecting options in the TUI without editing shell files.
+- Template defaults:
+  - Job name: `vllm-dp-tp-test`
+  - Nodes: `1`
+  - Tasks: `1`
+  - GPUs: selected GPU group size
+  - CPUs per task: `32`
+  - Memory: `128G`
+  - Time limit: `01:00:00`
+  - CUDA module: `cuda/12.6`
+  - vLLM working directory: `$HOME/vllm`
+  - Python environment: `$HOME/vllm/.venv`
+- Template variables:
+  - `MODEL`
+  - `PORT`
+  - `DP_SIZE`
+  - `TP_SIZE`
+  - `API_SERVER_COUNT`
+  - `MAX_NUM_SEQS`
+  - `MAX_NUM_BATCHED_TOKENS`
+  - `GPU_MEMORY_UTILIZATION`
+- The generated job script is saved with the run output.
 
 ## DP/TP Combination Rules
 - `dp_size * tp_size` must equal the GPU group size.
@@ -51,16 +85,24 @@
 
 ## Test Flow
 - Read user options from the TUI.
+- Ask for output directory, defaulting to the current directory.
 - Validate GPU count and candidate combinations.
+- Generate one run directory.
 - For each candidate:
-  - Prepare environment variables.
-  - Start `vllm serve`.
-  - Poll health or model endpoint until ready.
-  - Run benchmark workload.
-  - Capture metrics.
-  - Stop vLLM cleanly.
+  - Generate a Slurm script from the default template.
+  - Submit the job with `sbatch`.
+  - Poll Slurm job status.
+  - Inside the job:
+    - Prepare environment variables.
+    - Start `vllm serve`.
+    - Poll health or model endpoint until ready.
+    - Run benchmark workload.
+    - Capture metrics.
+    - Stop vLLM cleanly.
+  - Load candidate result files after job completion.
 - Rank candidates by selected primary metric.
 - Save raw logs and summarized results.
+- Show the benchmark result table in the TUI.
 
 ## Metrics
 - Startup time.
@@ -78,17 +120,24 @@
   - Model.
   - GPU count.
   - Group sizes.
+  - Slurm account and partition.
+  - Slurm resources.
   - Benchmark settings.
+  - Output directory.
 - Candidate preview:
   - DP/TP matrix.
   - Estimated number of runs.
+  - Generated Slurm resource summary.
 - Run progress:
   - Current candidate.
-  - Server startup status.
+  - Submitted Slurm job ID.
+  - Slurm job status.
+  - Server startup status from logs.
   - Benchmark progress.
   - Recent logs.
 - Results view:
   - Ranked table.
+  - Per-candidate benchmark metrics.
   - Failed configurations.
   - Best configuration.
   - Output file paths.
@@ -97,18 +146,19 @@
 - `runs/<timestamp>/config.json`
 - `runs/<timestamp>/summary.json`
 - `runs/<timestamp>/summary.md`
+- `runs/<timestamp>/jobs/<candidate>.sbatch`
 - `runs/<timestamp>/logs/<candidate>.log`
 - `runs/<timestamp>/raw/<candidate>.json`
 
 ## Error Handling
 - Skip invalid DP/TP combinations.
+- Mark Slurm submission failures separately from runtime failures.
 - Mark startup failures separately from benchmark failures.
 - Stop the active vLLM process when a run is interrupted.
 - Preserve partial results.
 - Show actionable error messages in the TUI.
 
 ## Open Questions
-- Should the first version run inside an existing Slurm allocation, or should it submit Slurm jobs itself?
 - Which benchmark workload should be used first: built-in simple HTTP requests, `vllm bench`, or an external benchmark tool?
 - What is the primary ranking metric: tokens per second, latency, cost of failures, or a weighted score?
 - Should each GPU group size use all available GPUs, or should tests run on isolated subsets such as only 2 GPUs on an 8-GPU node?
