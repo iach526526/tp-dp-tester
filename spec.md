@@ -33,6 +33,33 @@
 - Job execution: Slurm submitted job.
 - Reference launch script: `ref.sh`.
 
+## Installation Layout
+- Install the tool into one dedicated directory selected during installation.
+- Keep the executable or JavaScript launcher inside the installation directory.
+- Keep managed datasets in a sibling `data/` directory.
+- Resolve managed dataset paths relative to the executable location, not the current working directory.
+- Keep benchmark output outside the installation directory.
+- Expected layout:
+  - `<install-dir>/dp-tp-tester`
+  - `<install-dir>/data/`
+  - `<install-dir>/data/ShareGPT_V3_unfiltered_cleaned_split.json`
+
+## Dataset Management
+- Check the selected dataset before starting a benchmark run.
+- Use the managed file in `<install-dir>/data/` when it exists.
+- When the dataset is missing, ask the user whether to download it automatically.
+- When the user accepts:
+  - Show the source URL and destination path.
+  - Download to a temporary partial file.
+  - Move the file to its final name only after a successful download.
+  - Validate that the file exists, is readable, and is not empty.
+- When the user declines:
+  - Ask for an existing dataset path.
+  - Validate the path before job submission.
+- Allow users to override the managed dataset path in the TUI.
+- Require the resolved dataset path to be readable from the Slurm compute node.
+- Never download a dataset without explicit user confirmation.
+
 ## User Inputs
 - Model name or local model path.
 - Total GPUs available.
@@ -45,10 +72,23 @@
 - Memory.
 - Time limit.
 - vLLM port.
-- Benchmark prompt set.
-- Benchmark duration or request count.
-- Concurrency levels.
+- Benchmark dataset and dataset path.
+- Prompt count.
+- Request rate.
+- Maximum concurrency.
 - Output directory, default: current working directory.
+
+## Default Benchmark Profile
+- Command: `vllm bench serve`.
+- Dataset: `sharegpt`.
+- Request rate: `inf`.
+- Prompt count: `1000`.
+- Maximum concurrency: `256`.
+- Expose all default values in the TUI setup view.
+- Allow users to override each value before starting a run.
+- Apply one shared benchmark profile to every candidate in the run.
+- Validate prompt count and maximum concurrency as positive integers.
+- Accept request rate as `inf` or a finite positive number.
 
 ## Default Slurm Template
 - The tool ships with a default Slurm template based on `ref.sh`.
@@ -110,7 +150,7 @@
   - Wait for the job to reach a terminal state.
   - Load candidate result files.
   - Submit the next candidate.
-- Rank candidates by selected primary metric.
+- Load all candidate metrics without choosing a fixed primary ranking metric.
 - Save raw logs and summarized results.
 - Show the benchmark result table in the TUI.
 
@@ -124,6 +164,14 @@
 - End-to-end latency.
 - GPU memory usage.
 - Error reason, if any.
+
+## Result Ranking
+- Let users select the ranking metric in the TUI results view.
+- Allow ranking to change without rerunning benchmarks.
+- Support ascending and descending order.
+- Default to total token throughput in descending order.
+- Keep all collected metrics visible in the expanded candidate details.
+- Keep failed and partial candidates in a separate status group and exclude them from numeric ranking.
 
 ## TUI Views
 - Setup view:
@@ -147,9 +195,12 @@
   - Recent logs.
 - Results view:
   - Ranked table.
+  - Ranking metric selector.
+  - Sort direction control.
   - Per-candidate benchmark metrics.
+  - Expandable candidate details with all available metrics.
   - Failed configurations.
-  - Best configuration.
+  - Top configuration for the currently selected metric.
   - Output file paths.
 
 ## Output Files
